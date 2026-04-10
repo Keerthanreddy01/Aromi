@@ -6,6 +6,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import type { User } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/client"
+import { GUEST_COOKIE_NAME } from "@/lib/guest"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -42,6 +43,7 @@ interface Profile {
 interface DashboardShellProps {
   user: User
   profile: Profile | null
+  isGuest?: boolean
   children: React.ReactNode
 }
 
@@ -56,7 +58,7 @@ const navItems = [
   { href: "/dashboard/profile", label: "Profile", icon: UserCircle },
 ]
 
-export function DashboardShell({ user, profile, children }: DashboardShellProps) {
+export function DashboardShell({ user, profile, isGuest = false, children }: DashboardShellProps) {
   const pathname = usePathname()
   const router = useRouter()
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -70,6 +72,13 @@ export function DashboardShell({ user, profile, children }: DashboardShellProps)
     .slice(0, 2)
 
   const handleSignOut = async () => {
+    if (isGuest) {
+      document.cookie = `${GUEST_COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax`
+      router.push("/")
+      router.refresh()
+      return
+    }
+
     const supabase = createClient()
     await supabase.auth.signOut()
     router.push("/")

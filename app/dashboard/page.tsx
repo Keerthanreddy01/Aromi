@@ -1,13 +1,32 @@
 import { createClient } from "@/lib/supabase/server"
+import { cookies } from "next/headers"
+import { GUEST_COOKIE_NAME } from "@/lib/guest"
 import { DashboardContent } from "@/components/dashboard/dashboard-content"
 
 export default async function DashboardPage() {
-  const supabase = await createClient()
+  const hasSupabaseConfig = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  )
+  const isGuest = (await cookies()).get(GUEST_COOKIE_NAME)?.value === "1"
+  const supabase = hasSupabaseConfig ? await createClient() : null
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = supabase ? await supabase.auth.getUser() : { data: { user: null } }
 
-  if (!user) return null
+  if (!user && !isGuest) return null
+
+  if (!user || !supabase) {
+    return (
+      <DashboardContent
+        isGuest={isGuest}
+        profile={null}
+        assessment={null}
+        workoutPlans={[]}
+        progressRecords={[]}
+        achievements={[]}
+      />
+    )
+  }
 
   const [
     { data: profile },
@@ -44,6 +63,7 @@ export default async function DashboardPage() {
 
   return (
     <DashboardContent
+      isGuest={false}
       profile={profile}
       assessment={assessment}
       workoutPlans={workoutPlans || []}

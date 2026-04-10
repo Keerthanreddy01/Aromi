@@ -1,8 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect, useMemo } from "react"
-import { useChat } from "@ai-sdk/react"
-import { DefaultChatTransport } from "ai"
+import { useState, useRef, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -14,50 +12,26 @@ import {
   Loader2,
   MessageCircle,
 } from "lucide-react"
+import { generateAromiReply } from "@/lib/aromi-assistant"
+import { generateId } from "@/lib/utils"
 
 interface FloatingAromiProps {
   profile?: {
-    full_name?: string
-    fitness_goal?: string
-    activity_level?: string
-    dietary_preference?: string
+    full_name?: string | null
+    fitness_goal?: string | null
+    activity_level?: string | null
+    dietary_preference?: string | null
   } | null
 }
 
-function getMessageText(parts: unknown): string {
-  if (!parts || !Array.isArray(parts)) return ""
-  return parts
-    .filter(
-      (p): p is { type: "text"; text: string } =>
-        p && typeof p === "object" && p.type === "text" && typeof p.text === "string"
-    )
-    .map((p) => p.text)
-    .join("")
-}
+type ChatMessage = { id: string; role: "user" | "assistant"; content: string }
 
 export function FloatingAromi({ profile }: FloatingAromiProps) {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState("")
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [isLoading, setIsLoading] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
-
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: "/api/chat",
-        prepareSendMessagesRequest: ({ id, messages: msgs }) => ({
-          body: {
-            messages: msgs,
-            id,
-            context: { profile },
-          },
-        }),
-      }),
-    [profile]
-  )
-
-  const { messages, sendMessage, status } = useChat({ transport })
-
-  const isLoading = status === "streaming" || status === "submitted"
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -65,10 +39,33 @@ export function FloatingAromi({ profile }: FloatingAromiProps) {
     }
   }, [messages])
 
-  const handleSend = () => {
-    if (!input.trim() || isLoading) return
-    sendMessage({ text: input })
+
+  const handleSend = async () => {
+    const prompt = input.trim()
+    if (!prompt || isLoading) return
+
+    const userMessage: ChatMessage = {
+      id: generateId(),
+      role: "user",
+      content: prompt,
+    }
+
+    setMessages((current) => [...current, userMessage])
     setInput("")
+    setIsLoading(true)
+
+    const reply = generateAromiReply(prompt, { profile })
+    await new Promise((resolve) => setTimeout(resolve, 500))
+
+    setMessages((current) => [
+      ...current,
+      {
+        id: generateId(),
+        role: "assistant",
+        content: reply,
+      },
+    ])
+    setIsLoading(false)
   }
 
   return (
@@ -124,7 +121,6 @@ export function FloatingAromi({ profile }: FloatingAromiProps) {
             ) : (
               <div className="flex flex-col gap-3">
                 {messages.map((message) => {
-                  const text = getMessageText(message.parts)
                   const isUser = message.role === "user"
 
                   return (
@@ -146,14 +142,13 @@ export function FloatingAromi({ profile }: FloatingAromiProps) {
                             : "bg-muted text-foreground"
                         }`}
                       >
-                        <p className="whitespace-pre-wrap">{text}</p>
+                        <p className="whitespace-pre-wrap">{message.content}</p>
                       </div>
                     </div>
                   )
                 })}
 
-                {isLoading &&
-                  messages[messages.length - 1]?.role === "user" && (
+                {isLoading && messages[messages.length - 1]?.role === "user" && (
                     <div className="flex gap-2">
                       <Avatar className="h-6 w-6 shrink-0">
                         <AvatarFallback className="bg-primary/10 text-xs text-primary">

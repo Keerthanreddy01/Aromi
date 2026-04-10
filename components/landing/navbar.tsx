@@ -40,6 +40,12 @@ export function Navbar() {
           >
             About
           </Link>
+          <Link
+            href="/videos"
+            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Videos
+          </Link>
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
@@ -87,6 +93,13 @@ export function Navbar() {
               onClick={() => setMobileOpen(false)}
             >
               About
+            </Link>
+            <Link
+              href="/videos"
+              className="text-sm text-muted-foreground"
+              onClick={() => setMobileOpen(false)}
+            >
+              Videos
             </Link>
             <div className="flex flex-col gap-2 pt-2">
               <Button variant="ghost" asChild className="w-full justify-center">

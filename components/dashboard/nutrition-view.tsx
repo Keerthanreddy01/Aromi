@@ -1,8 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { loadGuestState, saveGuestState } from "@/lib/guest-store"
+import { generateId } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -63,10 +65,11 @@ interface NutritionPlan {
 
 interface NutritionViewProps {
   userId: string
+  isGuest?: boolean
   nutritionPlans: NutritionPlan[]
 }
 
-export function NutritionView({ userId, nutritionPlans }: NutritionViewProps) {
+export function NutritionView({ userId, isGuest = false, nutritionPlans }: NutritionViewProps) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -91,10 +94,57 @@ export function NutritionView({ userId, nutritionPlans }: NutritionViewProps) {
   const [mealFat, setMealFat] = useState("")
   const [mealIngredients, setMealIngredients] = useState("")
   const [mealDay, setMealDay] = useState("")
+  const [guestPlans, setGuestPlans] = useState<NutritionPlan[]>([])
+
+  useEffect(() => {
+    if (isGuest) {
+      setGuestPlans(loadGuestState().nutritionPlans as NutritionPlan[])
+    }
+  }, [isGuest])
+
+  const displayedPlans = isGuest ? guestPlans : nutritionPlans
+
+  const persistGuestPlans = (nextPlans: NutritionPlan[]) => {
+    setGuestPlans(nextPlans)
+    saveGuestState({
+      ...loadGuestState(),
+      nutritionPlans: nextPlans,
+    })
+  }
 
   const handleCreatePlan = async () => {
     if (!planName) return
     setCreating(true)
+
+    if (isGuest) {
+      const nextPlans: NutritionPlan[] = [
+        ...guestPlans,
+        {
+          id: generateId(),
+          name: planName,
+          description: "Guest meal plan saved locally.",
+          daily_calories: planCalories ? parseInt(planCalories) : null,
+          protein_grams: planProtein ? parseInt(planProtein) : null,
+          carbs_grams: planCarbs ? parseInt(planCarbs) : null,
+          fat_grams: planFat ? parseInt(planFat) : null,
+          dietary_type: planDietType || null,
+          is_active: true,
+          meals: [],
+        },
+      ]
+      persistGuestPlans(nextPlans)
+
+      setPlanName("")
+      setPlanCalories("")
+      setPlanProtein("")
+      setPlanCarbs("")
+      setPlanFat("")
+      setPlanDietType("")
+      setDialogOpen(false)
+      setCreating(false)
+      return
+    }
+
     const supabase = createClient()
 
     await supabase.from("nutrition_plans").insert({
@@ -120,6 +170,51 @@ export function NutritionView({ userId, nutritionPlans }: NutritionViewProps) {
 
   const handleAddMeal = async (planId: string) => {
     if (!mealName) return
+
+    if (isGuest) {
+      const ingredients = mealIngredients
+        ? mealIngredients.split(",").map((i) => ({
+            name: i.trim(),
+            quantity: "as needed",
+          }))
+        : []
+
+      const nextPlans = guestPlans.map((plan) =>
+        plan.id === planId
+          ? {
+              ...plan,
+              meals: [
+                ...plan.meals,
+                {
+                  id: generateId(),
+                  name: mealName,
+                  meal_type: mealType || null,
+                  calories: mealCalories ? parseInt(mealCalories) : null,
+                  protein_grams: mealProtein ? parseInt(mealProtein) : null,
+                  carbs_grams: mealCarbs ? parseInt(mealCarbs) : null,
+                  fat_grams: mealFat ? parseInt(mealFat) : null,
+                  ingredients,
+                  day_of_week: mealDay || null,
+                },
+              ],
+            }
+          : plan
+      )
+
+      persistGuestPlans(nextPlans)
+
+      setMealName("")
+      setMealType("")
+      setMealCalories("")
+      setMealProtein("")
+      setMealCarbs("")
+      setMealFat("")
+      setMealIngredients("")
+      setMealDay("")
+      setAddingMealTo(null)
+      return
+    }
+
     const supabase = createClient()
 
     const ingredients = mealIngredients
@@ -155,12 +250,26 @@ export function NutritionView({ userId, nutritionPlans }: NutritionViewProps) {
   }
 
   const handleDeletePlan = async (planId: string) => {
+    if (isGuest) {
+      persistGuestPlans(guestPlans.filter((plan) => plan.id !== planId))
+      return
+    }
+
     const supabase = createClient()
     await supabase.from("nutrition_plans").delete().eq("id", planId)
     router.refresh()
   }
 
   const handleDeleteMeal = async (mealId: string) => {
+    if (isGuest) {
+      const nextPlans = guestPlans.map((plan) => ({
+        ...plan,
+        meals: plan.meals.filter((meal) => meal.id !== mealId),
+      }))
+      persistGuestPlans(nextPlans)
+      return
+    }
+
     const supabase = createClient()
     await supabase.from("meals").delete().eq("id", mealId)
     router.refresh()
@@ -273,7 +382,7 @@ export function NutritionView({ userId, nutritionPlans }: NutritionViewProps) {
         </Dialog>
       </div>
 
-      {nutritionPlans.length === 0 ? (
+      {displayedPlans.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-accent/10">
@@ -287,7 +396,7 @@ export function NutritionView({ userId, nutritionPlans }: NutritionViewProps) {
         </Card>
       ) : (
         <div className="flex flex-col gap-4">
-          {nutritionPlans.map((plan) => (
+          {displayedPlans.map((plan) => (
             <Card key={plan.id}>
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">

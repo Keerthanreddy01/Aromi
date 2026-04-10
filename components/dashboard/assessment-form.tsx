@@ -1,8 +1,16 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { GUEST_USER_ID } from "@/lib/guest"
+import {
+  createGuestAssessment,
+  generateGuestNutritionPlan,
+  generateGuestWorkoutPlan,
+  loadGuestState,
+  saveGuestState,
+} from "@/lib/guest-store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -19,6 +27,7 @@ import { Loader2, ArrowRight, ArrowLeft, CheckCircle } from "lucide-react"
 
 interface AssessmentFormProps {
   userId: string
+  isGuest?: boolean
   profile: {
     height_cm: number | null
     weight_kg: number | null
@@ -63,6 +72,7 @@ const injuries = [
 
 export function AssessmentForm({
   userId,
+  isGuest = false,
   profile,
   existingAssessment,
 }: AssessmentFormProps) {
@@ -109,6 +119,31 @@ export function AssessmentForm({
     existingAssessment?.water_intake_liters?.toString() || ""
   )
 
+  useEffect(() => {
+    if (!isGuest) return
+    const guestState = loadGuestState()
+    const savedProfile = guestState.profile
+    const savedAssessment = guestState.assessment
+
+    if (savedProfile) {
+      setHeight(savedProfile.height_cm?.toString() || "")
+      setWeight(savedProfile.weight_kg?.toString() || "")
+      setAge(savedProfile.age?.toString() || "")
+      setGender(savedProfile.gender || "")
+      setFitnessGoal(savedProfile.fitness_goal || "")
+      setActivityLevel(savedProfile.activity_level || "")
+      setDietaryPreference(savedProfile.dietary_preference || "")
+    }
+
+    if (savedAssessment) {
+      setSelectedConditions(savedAssessment.health_conditions || [])
+      setSelectedInjuries(savedAssessment.injuries || [])
+      setSleepHours(savedAssessment.sleep_hours?.toString() || "")
+      setStressLevel(savedAssessment.stress_level || "")
+      setWaterIntake(savedAssessment.water_intake_liters?.toString() || "")
+    }
+  }, [isGuest])
+
   const totalSteps = 3
 
   const toggleCondition = (condition: string) => {
@@ -145,16 +180,57 @@ export function AssessmentForm({
     else if (bmi < 25) category = "Normal"
     else if (bmi < 30) category = "Overweight"
     else category = "Obese"
-    return { bmi: Math.round(bmi * 10) / 10, category }
+    return { bmi: Math.round(bmi * 10) / 10, bmi_category: category }
   }
 
   const handleSubmit = async () => {
     setLoading(true)
-    const supabase = createClient()
 
     const h = parseFloat(height)
     const w = parseFloat(weight)
     const bmiResult = calculateBMI(h, w)
+
+    if (isGuest) {
+      const guestAssessment = {
+        bmi: bmiResult.bmi,
+        bmi_category: bmiResult.bmi_category,
+        health_conditions: selectedConditions,
+        injuries: selectedInjuries,
+        sleep_hours: parseFloat(sleepHours) || null,
+        stress_level: stressLevel || null,
+        water_intake_liters: parseFloat(waterIntake) || null,
+      }
+
+      const guestProfile = {
+        full_name: loadGuestState().profile?.full_name || "Guest",
+        age: parseInt(age) || null,
+        gender: gender || null,
+        height_cm: h,
+        weight_kg: w,
+        fitness_goal: fitnessGoal || null,
+        activity_level: activityLevel || null,
+        dietary_preference: dietaryPreference || null,
+      }
+
+      const currentState = loadGuestState()
+      const workoutPlan = generateGuestWorkoutPlan(guestProfile.fitness_goal)
+      const nutritionPlan = generateGuestNutritionPlan(guestProfile.dietary_preference)
+
+      saveGuestState({
+        ...currentState,
+        profile: guestProfile,
+        assessment: guestAssessment,
+        workoutPlans: currentState.workoutPlans.length > 0 ? currentState.workoutPlans : [workoutPlan],
+        nutritionPlans: currentState.nutritionPlans.length > 0 ? currentState.nutritionPlans : [nutritionPlan],
+      })
+
+      setResult(bmiResult)
+      setCompleted(true)
+      setLoading(false)
+      return
+    }
+
+    const supabase = createClient()
 
     // Update profile
     await supabase
@@ -175,7 +251,7 @@ export function AssessmentForm({
     await supabase.from("health_assessments").insert({
       user_id: userId,
       bmi: bmiResult.bmi,
-      bmi_category: bmiResult.category,
+      bmi_category: bmiResult.bmi_category,
       health_conditions: selectedConditions,
       injuries: selectedInjuries,
       sleep_hours: parseFloat(sleepHours) || null,
@@ -212,9 +288,8 @@ export function AssessmentForm({
               </div>
               <div className="h-px bg-border" />
               <div>
-                <p className="text-sm text-muted-foreground">Category</p>
                 <p className="text-lg font-semibold text-foreground">
-                  {result.category}
+                  {result.bmi_category}
                 </p>
               </div>
             </div>

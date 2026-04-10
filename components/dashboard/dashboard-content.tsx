@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -18,8 +19,10 @@ import {
   Flame,
   Footprints,
 } from "lucide-react"
+import { loadGuestState } from "@/lib/guest-store"
 
 interface DashboardContentProps {
+  isGuest?: boolean
   profile: {
     full_name: string | null
     weight_kg: number | null
@@ -57,16 +60,59 @@ interface DashboardContentProps {
 }
 
 export function DashboardContent({
+  isGuest = false,
   profile,
   assessment,
   workoutPlans,
   progressRecords,
   achievements,
 }: DashboardContentProps) {
-  const latestProgress = progressRecords?.[0]
-  const hasAssessment = !!assessment
+  const [guestState, setGuestState] = useState(loadGuestState())
+
+  useEffect(() => {
+    if (isGuest) {
+      setGuestState(loadGuestState())
+    }
+  }, [isGuest])
+
+  const rawProfile = isGuest ? guestState.profile : profile
+  const rawAssessment = isGuest ? guestState.assessment : assessment
+  const rawWorkoutPlans = isGuest ? guestState.workoutPlans : workoutPlans
+  const rawProgressRecords = isGuest ? guestState.progressRecords : progressRecords
+  const rawAchievements = isGuest ? guestState.achievements : achievements
+  
+  // Dummy fallbacks for rich dashboard experience
+  const DUMMY_LATEST = {
+    id: "dummy-p-1",
+    weight_kg: 71.5,
+    calories_consumed: 2000,
+    calories_burned: 480,
+    steps: 8542,
+    water_liters: 2.3,
+    sleep_hours: 7.2,
+    recorded_date: new Date().toISOString()
+  }
+
+  const DUMMY_WORKOUTS = [
+    { id: "dw-1", name: "Full Body Mobility", difficulty: "Beginner", is_active: true },
+    { id: "dw-2", name: "Core Strength", difficulty: "Intermediate", is_active: true }
+  ]
+
+  const DUMMY_ACHIEVEMENTS = [
+    { id: "da-1", title: "First Step", icon: "footprints", points: 10 },
+    { id: "da-2", title: "Early Bird", icon: "sun", points: 15 }
+  ]
+
+  const effectiveProfile = rawProfile || { full_name: "Demo User", weight_kg: 71.5, fitness_goal: "Full Body Fitness" }
+  const effectiveAssessment = rawAssessment || { bmi: 22.5, bmi_category: "Normal", sleep_hours: 7, water_intake_liters: 2.5, stress_level: "Low" }
+  const effectiveWorkoutPlans = rawWorkoutPlans.length > 0 ? rawWorkoutPlans : DUMMY_WORKOUTS
+  const effectiveProgressRecords = rawProgressRecords.length > 0 ? rawProgressRecords : [DUMMY_LATEST]
+  const effectiveAchievements = rawAchievements.length > 0 ? rawAchievements : DUMMY_ACHIEVEMENTS
+
+  const latestProgress = effectiveProgressRecords[0]
+  const hasAssessment = !!rawAssessment // Keep original banner logic
   const greeting = getGreeting()
-  const displayName = profile?.full_name?.split(" ")[0] || "there"
+  const displayName = effectiveProfile?.full_name?.split(" ")[0] || "there"
 
   return (
     <div className="flex flex-col gap-6">
@@ -119,10 +165,10 @@ export function DashboardContent({
             <div>
               <p className="text-xs text-muted-foreground">BMI</p>
               <p className="font-display text-xl font-bold text-foreground">
-                {assessment?.bmi ? Number(assessment.bmi).toFixed(1) : "--"}
+                {effectiveAssessment?.bmi ? Number(effectiveAssessment.bmi).toFixed(1) : "--"}
               </p>
               <p className="text-xs text-muted-foreground">
-                {assessment?.bmi_category || "Not assessed"}
+                {effectiveAssessment?.bmi_category || "Not assessed"}
               </p>
             </div>
           </CardContent>
@@ -172,7 +218,7 @@ export function DashboardContent({
             <div>
               <p className="text-xs text-muted-foreground">Achievements</p>
               <p className="font-display text-xl font-bold text-foreground">
-                {achievements.length}
+                {effectiveAchievements.length}
               </p>
               <p className="text-xs text-muted-foreground">unlocked</p>
             </div>
@@ -193,8 +239,8 @@ export function DashboardContent({
             <p className="font-display text-2xl font-bold text-foreground">
               {latestProgress?.water_liters
                 ? `${Number(latestProgress.water_liters).toFixed(1)}L`
-                : assessment?.water_intake_liters
-                  ? `${Number(assessment.water_intake_liters).toFixed(1)}L`
+                : effectiveAssessment?.water_intake_liters
+                  ? `${Number(effectiveAssessment.water_intake_liters).toFixed(1)}L`
                   : "--"}
             </p>
             <Progress
@@ -221,10 +267,10 @@ export function DashboardContent({
           </CardHeader>
           <CardContent>
             <p className="font-display text-2xl font-bold text-foreground">
-              {latestProgress?.sleep_hours
+                {latestProgress?.sleep_hours
                 ? `${Number(latestProgress.sleep_hours).toFixed(1)}h`
-                : assessment?.sleep_hours
-                  ? `${Number(assessment.sleep_hours).toFixed(1)}h`
+                : effectiveAssessment?.sleep_hours
+                  ? `${Number(effectiveAssessment.sleep_hours).toFixed(1)}h`
                   : "--"}
             </p>
             <Progress
@@ -253,13 +299,13 @@ export function DashboardContent({
             <p className="font-display text-2xl font-bold text-foreground">
               {latestProgress?.weight_kg
                 ? `${Number(latestProgress.weight_kg).toFixed(1)} kg`
-                : profile?.weight_kg
-                  ? `${Number(profile.weight_kg).toFixed(1)} kg`
+                : effectiveProfile?.weight_kg
+                  ? `${Number(effectiveProfile.weight_kg).toFixed(1)} kg`
                   : "--"}
             </p>
             <p className="mt-3 text-xs text-muted-foreground">
-              {profile?.fitness_goal
-                ? `Goal: ${profile.fitness_goal}`
+              {effectiveProfile?.fitness_goal
+                ? `Goal: ${effectiveProfile.fitness_goal}`
                 : "Set your goal in profile"}
             </p>
           </CardContent>
@@ -277,8 +323,8 @@ export function DashboardContent({
               <div>
                 <p className="font-medium text-foreground">Workout Plans</p>
                 <p className="text-sm text-muted-foreground">
-                  {workoutPlans.length > 0
-                    ? `${workoutPlans.length} active plan${workoutPlans.length > 1 ? "s" : ""}`
+                  {effectiveWorkoutPlans.length > 0
+                    ? `${effectiveWorkoutPlans.length} active plan${effectiveWorkoutPlans.length > 1 ? "s" : ""}`
                     : "Create your first plan"}
                 </p>
               </div>

@@ -1,8 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect, useMemo } from "react"
-import { useChat } from "@ai-sdk/react"
-import { DefaultChatTransport } from "ai"
+import { useState, useRef, useEffect } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,25 +15,27 @@ import {
   Salad,
   Moon,
 } from "lucide-react"
+import { generateAromiReply } from "@/lib/aromi-assistant"
+import { generateId } from "@/lib/utils"
 
 interface CoachViewProps {
   userId: string
   profile: {
-    full_name?: string
-    age?: number
-    weight_kg?: number
-    height_cm?: number
-    fitness_goal?: string
-    activity_level?: string
-    dietary_preference?: string
+    full_name?: string | null
+    age?: number | null
+    weight_kg?: number | null
+    height_cm?: number | null
+    fitness_goal?: string | null
+    activity_level?: string | null
+    dietary_preference?: string | null
   } | null
   assessment: {
-    bmi?: number
-    bmi_category?: string
-    health_conditions?: string[]
-    injuries?: string[]
-    sleep_hours?: number
-    stress_level?: string
+    bmi?: number | null
+    bmi_category?: string | null
+    health_conditions?: string[] | null
+    injuries?: string[] | null
+    sleep_hours?: number | null
+    stress_level?: string | null
   } | null
   chatSessions: { id: string; title: string }[]
 }
@@ -47,16 +47,7 @@ const quickPrompts = [
   { icon: Heart, text: "Tips to reduce stress" },
 ]
 
-function getMessageText(parts: unknown): string {
-  if (!parts || !Array.isArray(parts)) return ""
-  return parts
-    .filter(
-      (p): p is { type: "text"; text: string } =>
-        p && typeof p === "object" && p.type === "text" && typeof p.text === "string"
-    )
-    .map((p) => p.text)
-    .join("")
-}
+type ChatMessage = { id: string; role: "user" | "assistant"; content: string }
 
 export function CoachView({
   userId,
@@ -64,26 +55,9 @@ export function CoachView({
   assessment,
 }: CoachViewProps) {
   const [input, setInput] = useState("")
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [isLoading, setIsLoading] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
-
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: "/api/chat",
-        prepareSendMessagesRequest: ({ id, messages: msgs }) => ({
-          body: {
-            messages: msgs,
-            id,
-            context: { profile, assessment },
-          },
-        }),
-      }),
-    [profile, assessment]
-  )
-
-  const { messages, sendMessage, status } = useChat({ transport })
-
-  const isLoading = status === "streaming" || status === "submitted"
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -91,11 +65,27 @@ export function CoachView({
     }
   }, [messages])
 
-  const handleSend = (text?: string) => {
-    const messageText = text || input.trim()
+
+  const handleSend = async (text?: string) => {
+    const messageText = (text || input).trim()
     if (!messageText || isLoading) return
-    sendMessage({ text: messageText })
+
+    setMessages((current) => [
+      ...current,
+      { id: generateId(), role: "user", content: messageText },
+    ])
     setInput("")
+    setIsLoading(true)
+
+    // Simulate AI thinking and reply
+    const reply = generateAromiReply(messageText, { profile, assessment })
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+
+    setMessages((current) => [
+      ...current,
+      { id: generateId(), role: "assistant", content: reply },
+    ])
+    setIsLoading(false)
   }
 
   return (
@@ -141,7 +131,6 @@ export function CoachView({
           ) : (
             <div className="flex flex-col gap-4">
               {messages.map((message) => {
-                const text = getMessageText(message.parts)
                 const isUser = message.role === "user"
 
                 return (
@@ -171,7 +160,7 @@ export function CoachView({
                           : "bg-muted text-foreground"
                       }`}
                     >
-                      <p className="whitespace-pre-wrap">{text}</p>
+                      <p className="whitespace-pre-wrap">{message.content}</p>
                     </div>
                   </div>
                 )

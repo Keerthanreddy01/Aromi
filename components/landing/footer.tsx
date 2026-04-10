@@ -25,6 +25,9 @@ export function Footer() {
             <Link href="#about" className="transition-colors hover:text-foreground">
               About
             </Link>
+            <Link href="#videos" className="transition-colors hover:text-foreground">
+              Videos
+            </Link>
             <Link href="/auth/login" className="transition-colors hover:text-foreground">
               Log In
             </Link>

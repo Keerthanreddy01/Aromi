@@ -1,9 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { User } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/client"
+import { loadGuestState, saveGuestState } from "@/lib/guest-store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -42,11 +43,12 @@ interface Assessment {
 
 interface ProfileViewProps {
   user: User
+  isGuest?: boolean
   profile: Profile | null
   assessment: Assessment | null
 }
 
-export function ProfileView({ user, profile, assessment }: ProfileViewProps) {
+export function ProfileView({ user, isGuest = false, profile, assessment }: ProfileViewProps) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [fullName, setFullName] = useState(profile?.full_name || "")
@@ -58,6 +60,21 @@ export function ProfileView({ user, profile, assessment }: ProfileViewProps) {
   const [activityLevel, setActivityLevel] = useState(profile?.activity_level || "")
   const [dietaryPref, setDietaryPref] = useState(profile?.dietary_preference || "")
 
+  useEffect(() => {
+    if (!isGuest) return
+    const guestProfile = loadGuestState().profile
+    if (guestProfile) {
+      setFullName(guestProfile.full_name || "")
+      setAge(guestProfile.age?.toString() || "")
+      setGender(guestProfile.gender || "")
+      setHeightCm(guestProfile.height_cm?.toString() || "")
+      setWeightKg(guestProfile.weight_kg?.toString() || "")
+      setFitnessGoal(guestProfile.fitness_goal || "")
+      setActivityLevel(guestProfile.activity_level || "")
+      setDietaryPref(guestProfile.dietary_preference || "")
+    }
+  }, [isGuest])
+
   const initials = (fullName || user.email?.split("@")[0] || "U")
     .split(" ")
     .map((n: string) => n[0])
@@ -67,6 +84,27 @@ export function ProfileView({ user, profile, assessment }: ProfileViewProps) {
 
   const handleSave = async () => {
     setSaving(true)
+
+    if (isGuest) {
+      saveGuestState({
+        ...loadGuestState(),
+        profile: {
+          full_name: fullName || null,
+          age: age ? parseInt(age) : null,
+          gender: gender || null,
+          height_cm: heightCm ? parseFloat(heightCm) : null,
+          weight_kg: weightKg ? parseFloat(weightKg) : null,
+          fitness_goal: fitnessGoal || null,
+          activity_level: activityLevel || null,
+          dietary_preference: dietaryPref || null,
+        },
+      })
+
+      setSaving(false)
+      router.refresh()
+      return
+    }
+
     const supabase = createClient()
 
     await supabase

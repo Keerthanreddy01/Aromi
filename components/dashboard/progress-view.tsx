@@ -1,8 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { loadGuestState, saveGuestState } from "@/lib/guest-store"
+import { generateId } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -48,13 +50,96 @@ interface ProgressRecord {
 
 interface ProgressViewProps {
   userId: string
+  isGuest?: boolean
   records: ProgressRecord[]
 }
 
-export function ProgressView({ userId, records }: ProgressViewProps) {
+const DUMMY_RECORDS: ProgressRecord[] = [
+  {
+    id: "dummy-1",
+    weight_kg: 72.5,
+    body_fat_percentage: 18.2,
+    calories_consumed: 2100,
+    calories_burned: 450,
+    steps: 8200,
+    water_liters: 2.5,
+    sleep_hours: 7.5,
+    mood: "good",
+    notes: "Stable start",
+    recorded_date: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "dummy-2",
+    weight_kg: 72.2,
+    body_fat_percentage: 18.1,
+    calories_consumed: 1950,
+    calories_burned: 520,
+    steps: 10500,
+    water_liters: 3.0,
+    sleep_hours: 8.0,
+    mood: "great",
+    notes: "Active day",
+    recorded_date: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "dummy-3",
+    weight_kg: 72.0,
+    body_fat_percentage: 18.0,
+    calories_consumed: 2200,
+    calories_burned: 400,
+    steps: 7100,
+    water_liters: 2.5,
+    sleep_hours: 6.5,
+    mood: "tired",
+    notes: "Rest day",
+    recorded_date: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "dummy-4",
+    weight_kg: 71.8,
+    body_fat_percentage: 17.9,
+    calories_consumed: 2050,
+    calories_burned: 600,
+    steps: 12000,
+    water_liters: 3.5,
+    sleep_hours: 7.5,
+    mood: "great",
+    notes: "Hitting goals",
+    recorded_date: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "dummy-5",
+    weight_kg: 71.7,
+    body_fat_percentage: 17.8,
+    calories_consumed: 2100,
+    calories_burned: 480,
+    steps: 9500,
+    water_liters: 2.8,
+    sleep_hours: 7.0,
+    mood: "good",
+    notes: "Consistent",
+    recorded_date: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "dummy-6",
+    weight_kg: 71.5,
+    body_fat_percentage: 17.7,
+    calories_consumed: 2000,
+    calories_burned: 550,
+    steps: 11000,
+    water_liters: 3.2,
+    sleep_hours: 8.0,
+    mood: "great",
+    notes: "Feel light",
+    recorded_date: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
+  },
+]
+
+export function ProgressView({ userId, isGuest = false, records }: ProgressViewProps) {
   const router = useRouter()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [guestRecords, setGuestRecords] = useState<ProgressRecord[]>([])
 
   const [weight, setWeight] = useState("")
   const [bodyFat, setBodyFat] = useState("")
@@ -66,8 +151,57 @@ export function ProgressView({ userId, records }: ProgressViewProps) {
   const [mood, setMood] = useState("")
   const [notes, setNotes] = useState("")
 
+  useEffect(() => {
+    if (isGuest) {
+      setGuestRecords(loadGuestState().progressRecords as ProgressRecord[])
+    }
+  }, [isGuest])
+
+  const rawRecords = isGuest ? guestRecords : records
+  const displayedRecords = rawRecords.length > 0 ? rawRecords : DUMMY_RECORDS
+
+  const persistGuestRecords = (nextRecords: ProgressRecord[]) => {
+    setGuestRecords(nextRecords)
+    saveGuestState({
+      ...loadGuestState(),
+      progressRecords: nextRecords,
+    })
+  }
+
   const handleLog = async () => {
     setLoading(true)
+
+    if (isGuest) {
+      const nextRecord: ProgressRecord = {
+        id: generateId(),
+        weight_kg: weight ? parseFloat(weight) : null,
+        body_fat_percentage: bodyFat ? parseFloat(bodyFat) : null,
+        calories_consumed: caloriesConsumed ? parseInt(caloriesConsumed) : null,
+        calories_burned: caloriesBurned ? parseInt(caloriesBurned) : null,
+        steps: steps ? parseInt(steps) : null,
+        water_liters: water ? parseFloat(water) : null,
+        sleep_hours: sleep ? parseFloat(sleep) : null,
+        mood: mood || null,
+        notes: notes || null,
+        recorded_date: new Date().toISOString(),
+      }
+
+      persistGuestRecords([nextRecord, ...guestRecords])
+
+      setWeight("")
+      setBodyFat("")
+      setCaloriesConsumed("")
+      setCaloriesBurned("")
+      setSteps("")
+      setWater("")
+      setSleep("")
+      setMood("")
+      setNotes("")
+      setDialogOpen(false)
+      setLoading(false)
+      return
+    }
+
     const supabase = createClient()
 
     await supabase.from("progress_records").insert({
@@ -97,7 +231,7 @@ export function ProgressView({ userId, records }: ProgressViewProps) {
     router.refresh()
   }
 
-  const chartData = records.map((r) => ({
+  const chartData = displayedRecords.map((r) => ({
     date: new Date(r.recorded_date).toLocaleDateString("en-IN", {
       month: "short",
       day: "numeric",
@@ -235,7 +369,7 @@ export function ProgressView({ userId, records }: ProgressViewProps) {
         </Dialog>
       </div>
 
-      {records.length === 0 ? (
+      {displayedRecords.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10">
@@ -409,7 +543,7 @@ export function ProgressView({ userId, records }: ProgressViewProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...records].reverse().slice(0, 10).map((r) => (
+                  {[...displayedRecords].reverse().slice(0, 10).map((r) => (
                     <tr key={r.id} className="border-b border-border/50">
                       <td className="py-2.5 pr-4 text-foreground">
                         {new Date(r.recorded_date).toLocaleDateString("en-IN", {

@@ -1,8 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { loadGuestState, saveGuestState } from "@/lib/guest-store"
+import { generateId } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -60,12 +62,14 @@ interface WorkoutPlan {
 
 interface WorkoutPlansViewProps {
   userId: string
+  isGuest?: boolean
   workoutPlans: WorkoutPlan[]
   profile: { fitness_goal: string | null; activity_level: string | null } | null
 }
 
 export function WorkoutPlansView({
   userId,
+  isGuest = false,
   workoutPlans,
   profile,
 }: WorkoutPlansViewProps) {
@@ -87,10 +91,52 @@ export function WorkoutPlansView({
   const [newExDuration, setNewExDuration] = useState("")
   const [newExYouTube, setNewExYouTube] = useState("")
   const [newExDay, setNewExDay] = useState("")
+  const [guestPlans, setGuestPlans] = useState<WorkoutPlan[]>([])
+
+  useEffect(() => {
+    if (isGuest) {
+      setGuestPlans(loadGuestState().workoutPlans as WorkoutPlan[])
+    }
+  }, [isGuest])
+
+  const displayedPlans = isGuest ? guestPlans : workoutPlans
+
+  const persistGuestPlans = (nextPlans: WorkoutPlan[]) => {
+    setGuestPlans(nextPlans)
+    saveGuestState({
+      ...loadGuestState(),
+      workoutPlans: nextPlans,
+    })
+  }
 
   const handleCreatePlan = async () => {
     if (!newPlanName) return
     setCreating(true)
+
+    if (isGuest) {
+      const nextPlans: WorkoutPlan[] = [
+        ...guestPlans,
+        {
+          id: generateId(),
+          name: newPlanName,
+          description: `A ${newPlanDifficulty || "beginner"} plan tailored to your goals.`,
+          difficulty: newPlanDifficulty || null,
+          duration_weeks: newPlanDuration ? parseInt(newPlanDuration) : null,
+          goal: profile?.fitness_goal || null,
+          is_active: true,
+          exercises: [],
+        },
+      ]
+      persistGuestPlans(nextPlans)
+
+      setNewPlanName("")
+      setNewPlanDifficulty("")
+      setNewPlanDuration("")
+      setDialogOpen(false)
+      setCreating(false)
+      return
+    }
+
     const supabase = createClient()
 
     await supabase.from("workout_plans").insert({
@@ -111,6 +157,44 @@ export function WorkoutPlansView({
 
   const handleAddExercise = async (planId: string) => {
     if (!newExName) return
+
+    if (isGuest) {
+      const nextPlans = guestPlans.map((plan) =>
+        plan.id === planId
+          ? {
+              ...plan,
+              exercises: [
+                ...plan.exercises,
+                {
+                  id: generateId(),
+                  name: newExName,
+                  muscle_group: newExMuscle || null,
+                  sets: newExSets ? parseInt(newExSets) : null,
+                  reps: newExReps ? parseInt(newExReps) : null,
+                  duration_minutes: newExDuration ? parseInt(newExDuration) : null,
+                  rest_seconds: null,
+                  youtube_video_id: newExYouTube || null,
+                  day_of_week: newExDay || null,
+                  order_index: plan.exercises.length + 1,
+                },
+              ],
+            }
+          : plan
+      )
+
+      persistGuestPlans(nextPlans)
+
+      setNewExName("")
+      setNewExMuscle("")
+      setNewExSets("")
+      setNewExReps("")
+      setNewExDuration("")
+      setNewExYouTube("")
+      setNewExDay("")
+      setAddingExerciseTo(null)
+      return
+    }
+
     const supabase = createClient()
 
     await supabase.from("exercises").insert({
@@ -137,12 +221,26 @@ export function WorkoutPlansView({
   }
 
   const handleDeletePlan = async (planId: string) => {
+    if (isGuest) {
+      persistGuestPlans(guestPlans.filter((plan) => plan.id !== planId))
+      return
+    }
+
     const supabase = createClient()
     await supabase.from("workout_plans").delete().eq("id", planId)
     router.refresh()
   }
 
   const handleDeleteExercise = async (exerciseId: string) => {
+    if (isGuest) {
+      const nextPlans = guestPlans.map((plan) => ({
+        ...plan,
+        exercises: plan.exercises.filter((exercise) => exercise.id !== exerciseId),
+      }))
+      persistGuestPlans(nextPlans)
+      return
+    }
+
     const supabase = createClient()
     await supabase.from("exercises").delete().eq("id", exerciseId)
     router.refresh()
@@ -211,7 +309,7 @@ export function WorkoutPlansView({
         </Dialog>
       </div>
 
-      {workoutPlans.length === 0 ? (
+      {displayedPlans.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10">
@@ -225,7 +323,7 @@ export function WorkoutPlansView({
         </Card>
       ) : (
         <div className="flex flex-col gap-4">
-          {workoutPlans.map((plan) => (
+          {displayedPlans.map((plan) => (
             <Card key={plan.id}>
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">

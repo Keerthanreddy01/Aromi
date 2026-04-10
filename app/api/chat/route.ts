@@ -3,6 +3,23 @@ import {
   streamText,
   type UIMessage,
 } from "ai"
+import { generateAromiReply } from "@/lib/aromi-assistant"
+
+function getMessageText(parts: unknown): string {
+  if (!parts || !Array.isArray(parts)) return ""
+  return parts
+    .filter(
+      (part): part is { type: "text"; text: string } =>
+        part !== null &&
+        typeof part === "object" &&
+        "type" in part &&
+        (part as { type?: unknown }).type === "text" &&
+        "text" in part &&
+        typeof (part as { text?: unknown }).text === "string",
+    )
+    .map((part) => part.text)
+    .join("")
+}
 
 export const maxDuration = 60
 
@@ -66,6 +83,24 @@ ${profileInfo}
 ${assessmentInfo}
 
 Remember: You are AroMi, an AI health coach. Be supportive and evidence-based in your recommendations.`
+
+  const hasAiGateway = Boolean(process.env.AI_GATEWAY_API_KEY)
+
+  if (!hasAiGateway) {
+    const lastUserMessage = [...messages].reverse().find((message) => message.role === "user")
+    const reply = generateAromiReply(
+      lastUserMessage ? getMessageText((lastUserMessage as { parts?: unknown }).parts) : "",
+      {
+        profile: context?.profile,
+        assessment: context?.assessment,
+      },
+    )
+
+    return Response.json({
+      reply,
+      fallback: true,
+    })
+  }
 
   const result = streamText({
     model: "openai/gpt-4o-mini",

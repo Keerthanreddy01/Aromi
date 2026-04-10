@@ -1,10 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { GUEST_COOKIE_NAME } from '@/lib/guest'
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   })
+  const isGuest = request.cookies.get(GUEST_COOKIE_NAME)?.value === '1'
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -22,7 +24,7 @@ export async function updateSession(request: NextRequest) {
         getAll() {
           return request.cookies.getAll()
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           )
@@ -50,7 +52,8 @@ export async function updateSession(request: NextRequest) {
   if (
     // if the user is not logged in and the dashboard is accessed, redirect to the login page
     request.nextUrl.pathname.startsWith('/dashboard') &&
-    !user
+    !user &&
+    !isGuest
   ) {
     // no user, potentially respond by redirecting the user to the login page
     const url = request.nextUrl.clone()

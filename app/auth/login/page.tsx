@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { createClient } from "@/lib/supabase/client"
+import { GUEST_COOKIE_NAME } from "@/lib/guest"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const [guestLoading, setGuestLoading] = useState(false)
   const router = useRouter()
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -35,8 +37,25 @@ export default function LoginPage() {
       return
     }
 
+    document.cookie = `${GUEST_COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax`
+
     router.push("/dashboard")
     router.refresh()
+  }
+
+  const handleGuestSignUp = async () => {
+    setError("")
+    setGuestLoading(true)
+
+    try {
+      document.cookie = `${GUEST_COOKIE_NAME}=1; Path=/; SameSite=Lax; Max-Age=2592000`
+      router.push("/dashboard")
+      router.refresh()
+    } catch {
+      setError("Guest sign up failed. Please try again.")
+    } finally {
+      setGuestLoading(false)
+    }
   }
 
   return (
@@ -115,7 +134,7 @@ export default function LoginPage() {
               </p>
             )}
 
-            <Button type="submit" disabled={loading} className="mt-2 w-full">
+            <Button type="submit" disabled={loading || guestLoading} className="mt-2 w-full">
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -123,6 +142,23 @@ export default function LoginPage() {
                 </>
               ) : (
                 "Sign In"
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={handleGuestSignUp}
+              disabled={loading || guestLoading}
+            >
+              {guestLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Creating guest session...
+                </>
+              ) : (
+                "Sign up as Guest"
               )}
             </Button>
           </form>
